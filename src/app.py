@@ -9,15 +9,26 @@ from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
 import os
-from pathlib import Path
+import json
 
 app = FastAPI(title="Mergington High School API",
               description="API for viewing and signing up for extracurricular activities")
+
+# Load teachers
+teachers_file = os.path.join(os.path.dirname(__file__), 'teachers.json')
+with open(teachers_file) as f:
+    teachers = json.load(f)['teachers']
 
 # Mount the static files directory
 current_dir = Path(__file__).parent
 app.mount("/static", StaticFiles(directory=os.path.join(Path(__file__).parent,
           "static")), name="static")
+
+@app.post("/login")
+def login(username: str, password: str):
+    if username in teachers and teachers[username] == password:
+        return {"message": "Logged in successfully", "token": "admin_token"}
+    raise HTTPException(status_code=401, detail="Invalid credentials")
 
 # In-memory activity database
 activities = {
@@ -111,8 +122,11 @@ def signup_for_activity(activity_name: str, email: str):
 
 
 @app.delete("/activities/{activity_name}/unregister")
-def unregister_from_activity(activity_name: str, email: str):
+def unregister_from_activity(activity_name: str, email: str, token: str = None):
     """Unregister a student from an activity"""
+    if token != "admin_token":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    
     # Validate activity exists
     if activity_name not in activities:
         raise HTTPException(status_code=404, detail="Activity not found")
